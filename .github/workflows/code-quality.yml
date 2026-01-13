@@ -1,0 +1,47 @@
+name: Code Quality & Linting Agent
+
+on:
+  push:
+    branches:
+      - "main"
+      - "feature/**"
+      - "feat/**"
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Full lint (main)
+        if: startsWith(github.ref, 'refs/heads/main')
+        run: |
+          npm run lint
+          npm run format:check
+          npm run stylelint
+
+      - name: Get changed files
+        if: startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/feat/')
+        run: |
+          git fetch origin main
+          echo "JS_FILES=$(git diff --name-only origin/main...HEAD | grep -E '\.(js)$' || true)" >> $GITHUB_ENV
+          echo "CSS_FILES=$(git diff --name-only origin/main...HEAD | grep -E '\.(css)$' || true)" >> $GITHUB_ENV
+
+      - name: ESLint (changed)
+        if: env.JS_FILES != ''
+        run: npx eslint $JS_FILES --max-warnings=0
+
+      - name: Stylelint (changed)
+        if: env.CSS_FILES != ''
+        run: npx stylelint $CSS_FILES
